@@ -1,0 +1,196 @@
+<div class="stack">
+  <div class="crumbs">
+    <a routerLink="/catalog">Назад до каталогу товарів</a>
+  </div>
+
+  @if (loading()) {
+    <app-status-state
+      kind="loading"
+      title="Завантаження картки товару..."
+      message="Зчитуємо дані товару з локального API."
+    />
+  } @else if (error(); as err) {
+    <app-status-state
+      kind="error"
+      [title]="
+        err.status === 404 || err.code === 'INVALID_ID'
+          ? 'Товар не знайдено'
+          : 'Помилка завантаження товару'
+      "
+      [message]="err.message"
+      [code]="err.code"
+      retryLabel="Повторити"
+      (retry)="reload()"
+    >
+      <p class="mt-sm">
+        <a routerLink="/catalog" class="btn btn-secondary btn-sm">Повернутися до каталогу</a>
+      </p>
+    </app-status-state>
+  } @else if (resource(); as item) {
+    <app-section-panel
+      [title]="item.title"
+      [subtitle]="'ID: ' + item.id + ' · Версія запису: v' + item.version"
+      [badge]="catalogState.getCategoryName(item.categoryId)"
+    >
+      <div panelActions class="row-actions">
+        <button
+          type="button"
+          class="btn-fav"
+          [class.active]="shortlist.isShortlisted(item.id)"
+          (click)="shortlist.toggle(item.id)"
+        >
+          {{ shortlist.isShortlisted(item.id) ? 'В обраному' : 'В обране' }}
+        </button>
+
+        @if (demoRole.isEditor()) {
+          <a [routerLink]="['/admin/resources', item.id, 'edit']" class="btn btn-secondary btn-sm">
+            Редагувати товар
+          </a>
+        }
+      </div>
+
+      <div class="two-col">
+        <div class="stack">
+          <div class="row-actions">
+            @if (item.isActive) {
+              <span class="badge badge-active">Активний у продажу</span>
+            } @else {
+              <span class="badge badge-muted">Архівований</span>
+            }
+
+            <span [appStockHighlight]="item.available" [isActive]="item.isActive">
+              Залишок: {{ item.available }} од. (одиниця товару)
+            </span>
+          </div>
+
+          <p>{{ item.description || 'Опис для цього товару не вказано.' }}</p>
+
+          <dl class="spec-grid">
+            <div class="spec-item">
+              <dt>Категорія товару</dt>
+              <dd>{{ catalogState.getCategoryName(item.categoryId) }} (<code>{{ item.categoryId }}</code>)</dd>
+            </div>
+            <div class="spec-item">
+              <dt>Артикул (SKU)</dt>
+              <dd><code>{{ item.details.sku }}</code></dd>
+            </div>
+            <div class="spec-item">
+              <dt>Бренд</dt>
+              <dd>{{ item.details.brand }}</dd>
+            </div>
+            <div class="spec-item">
+              <dt>Версія запису</dt>
+              <dd><code>v{{ item.version }}</code></dd>
+            </div>
+          </dl>
+
+          <div>
+            <h3>Теги товару</h3>
+            @if (item.tags.length === 0) {
+              <p class="muted">Теги не задані.</p>
+            } @else {
+              <ul class="tags">
+                @for (tag of item.tags; track tag) {
+                  <li class="tag">{{ tag }}</li>
+                }
+              </ul>
+            }
+          </div>
+        </div>
+
+        <aside class="stack">
+          <div class="side-box">
+            <span class="muted">Ціна за 1 одиницю товару</span>
+            <strong class="big-price">{{ item.priceMinor | moneyMinor }}</strong>
+            <span class="muted">({{ item.priceMinor }} копійок)</span>
+
+            <div class="mt-sm">
+              @if (item.isActive && item.available > 0) {
+                <a
+                  class="btn btn-primary btn-full"
+                  [routerLink]="['/requests/new']"
+                  [queryParams]="{ resourceId: item.id }"
+                >
+                  Оформити заявку на товар
+                </a>
+              } @else {
+                <button type="button" class="btn btn-secondary btn-full" disabled>
+                  Оформлення заявки недоступне
+                </button>
+                <p class="muted mt-sm">
+                  @if (!item.isActive) {
+                    Архівований товар не можна резервувати.
+                  } @else {
+                    На складі 0 вільних одиниць товару.
+                  }
+                </p>
+              }
+            </div>
+
+            <div class="mt-sm">
+              <a [routerLink]="['/requests']" [queryParams]="{ resourceId: item.id }">
+                Переглянути заявки на цей товар
+              </a>
+            </div>
+          </div>
+
+          <div class="side-box">
+            <h3>Дії редактора</h3>
+            @if (!demoRole.isEditor()) {
+              <p class="muted">
+                Увімкніть режим «Редактор (X-Demo-Role: editor)» у шапці, щоб редагувати або
+                архівувати товар.
+              </p>
+            } @else {
+              <div class="stack-sm">
+                <a
+                  [routerLink]="['/admin/resources', item.id, 'edit']"
+                  class="btn btn-secondary btn-full"
+                >
+                  Редагувати характеристики
+                </a>
+
+                @if (item.isActive) {
+                  <button
+                    type="button"
+                    class="btn btn-danger btn-full"
+                    [disabled]="archiving()"
+                    (click)="onArchive(item)"
+                  >
+                    {{ archiving() ? 'Архівування...' : 'Архівувати товар' }}
+                  </button>
+                } @else {
+                  <p class="muted">
+                    Товар перебуває в архіві. Повернути його у продаж можна у формі редагування.
+                  </p>
+                }
+              </div>
+            }
+
+            @if (archiveFeedback(); as fb) {
+              <div
+                class="alert mt-sm"
+                [class.alert-ok]="fb.ok"
+                [class.alert-err]="!fb.ok"
+                role="alert"
+              >
+                <div>
+                  <p>{{ fb.message }}</p>
+                  @if (fb.code === 'ACTIVE_REQUESTS') {
+                    <a
+                      [routerLink]="['/requests']"
+                      [queryParams]="{ resourceId: item.id, status: 'Active' }"
+                      class="btn btn-secondary btn-sm mt-sm"
+                    >
+                      Активні заявки цього товару
+                    </a>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </aside>
+      </div>
+    </app-section-panel>
+  }
+</div>

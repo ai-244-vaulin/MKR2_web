@@ -1,0 +1,149 @@
+<div class="stack">
+  <div class="crumbs">
+    <a routerLink="/requests">Назад до списку заявок</a>
+    <a routerLink="/requests/new">Нова заявка</a>
+  </div>
+
+  @if (createdBanner(); as bannerText) {
+    <div class="alert alert-ok" role="status">
+      <span>{{ bannerText }}</span>
+      <button type="button" class="btn btn-sm" (click)="createdBanner.set(null)">Закрити</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <app-status-state
+      kind="loading"
+      title="Завантаження деталей заявки..."
+      message="Отримуємо запис заявки з локального API."
+    />
+  } @else if (error(); as err) {
+    <app-status-state
+      kind="error"
+      [title]="
+        err.status === 404 || err.code === 'INVALID_ID'
+          ? 'Заявку не знайдено'
+          : 'Помилка завантаження заявки'
+      "
+      [message]="err.message"
+      [code]="err.code"
+      retryLabel="Повторити"
+      (retry)="reload()"
+    >
+      <p class="mt-sm">
+        <a routerLink="/requests" class="btn btn-secondary btn-sm">До списку заявок</a>
+      </p>
+    </app-status-state>
+  } @else if (request(); as req) {
+    <app-section-panel
+      [title]="'Заявка ' + req.id"
+      [subtitle]="'Створено: ' + formatUtc(req.createdAt)"
+      [badge]="req.status === 'Active' ? 'Активна' : 'Скасована'"
+    >
+      <div panelActions class="row-actions">
+        @if (req.status === 'Active') {
+          <button
+            type="button"
+            class="btn btn-danger btn-sm"
+            [disabled]="cancelling()"
+            (click)="onCancel(req)"
+          >
+            {{ cancelling() ? 'Скасування...' : 'Скасувати заявку' }}
+          </button>
+        }
+      </div>
+
+      <div class="two-col">
+        <div class="stack">
+          <dl class="spec-grid">
+            <div class="spec-item">
+              <dt>Статус заявки</dt>
+              <dd>
+                @switch (req.status) {
+                  @case ('Active') {
+                    <span class="badge badge-active">Активна (Active)</span>
+                  }
+                  @case ('Cancelled') {
+                    <span class="badge badge-muted">Скасована (Cancelled)</span>
+                  }
+                }
+              </dd>
+            </div>
+
+            <div class="spec-item">
+              <dt>Код замовника</dt>
+              <dd><code>{{ req.customerCode }}</code></dd>
+            </div>
+
+            <div class="spec-item">
+              <dt>Кількість (одиниця товару)</dt>
+              <dd><strong>{{ req.quantity }} од.</strong></dd>
+            </div>
+
+            <div class="spec-item">
+              <dt>Час оформлення</dt>
+              <dd>{{ formatUtc(req.createdAt) }}</dd>
+            </div>
+          </dl>
+
+          <div>
+            <h3>Пов’язаний товар</h3>
+            @if (linkedResource(); as prod) {
+              <div class="linked-box">
+                <div>
+                  <strong>
+                    <a [routerLink]="['/resources', prod.id]">{{ prod.title }}</a>
+                  </strong>
+                  <div class="muted">
+                    Артикул: <code>{{ prod.details.sku }}</code> · Бренд: {{ prod.details.brand }} ·
+                    Залишок на складі: <strong>{{ prod.available }} од.</strong>
+                  </div>
+                </div>
+                <a [routerLink]="['/resources', prod.id]" class="btn btn-secondary btn-sm">
+                  Картка товару
+                </a>
+              </div>
+            } @else {
+              <p>
+                ID товару:
+                <a [routerLink]="['/resources', req.resourceId]">
+                  <code>{{ req.resourceId }}</code>
+                </a>
+              </p>
+            }
+          </div>
+
+          @if (cancelFeedback(); as fb) {
+            <div
+              class="alert"
+              [class.alert-ok]="fb.ok"
+              [class.alert-err]="!fb.ok"
+              role="status"
+            >
+              <span>{{ fb.text }}</span>
+            </div>
+          }
+        </div>
+
+        <aside>
+          <div class="side-box">
+            <span class="muted">Зафіксована ціна одиниці (unitPriceMinor)</span>
+            <strong class="unit-price">{{ req.unitPriceMinor | moneyMinor }}</strong>
+
+            <hr class="sep" />
+
+            <span class="muted">Підсумкова сума (totalMinor)</span>
+            <strong class="big-price">{{ req.totalMinor | moneyMinor }}</strong>
+            <span class="muted">
+              {{ req.quantity }} од. x {{ req.unitPriceMinor | moneyMinor }}
+            </span>
+
+            <p class="muted mt-sm">
+              Зміна ціни товару в каталозі не переписує суму вже створеної заявки.
+            </p>
+          </div>
+        </aside>
+      </div>
+    </app-section-panel>
+  }
+</div>

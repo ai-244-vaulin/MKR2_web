@@ -1,0 +1,213 @@
+<div class="stack">
+  <div class="page-head">
+    <div>
+      <h1>Огляд онлайн-магазину</h1>
+      <p class="muted">Зведені показники каталогу товарів та заявок на один товар.</p>
+    </div>
+    <div class="row-actions">
+      <a routerLink="/catalog" class="btn btn-primary">Каталог товарів</a>
+      <a routerLink="/requests/new" class="btn btn-secondary">Створити заявку</a>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <app-status-state
+      kind="loading"
+      title="Завантаження огляду..."
+      message="Отримуємо зведення, категорії товарів та останні заявки."
+    />
+  } @else if (error(); as err) {
+    <app-status-state
+      kind="error"
+      title="Не вдалося завантажити зведені дані"
+      [message]="err.message"
+      [code]="err.code"
+      retryLabel="Повторити"
+      (retry)="reload()"
+    />
+  } @else {
+    @if (catalogState.summary(); as sum) {
+      <div class="grid-kpi" aria-label="Ключові показники магазину">
+        <div class="kpi">
+          <span class="kpi-label">Активні товари / Усього</span>
+          <strong class="kpi-val">{{ sum.activeResourceCount }} / {{ sum.resourceCount }}</strong>
+          <span class="muted">Товарів у каталозі</span>
+        </div>
+
+        <div class="kpi">
+          <span class="kpi-label">Вільний залишок на складі</span>
+          <strong class="kpi-val">{{ sum.availableUnits }} од.</strong>
+          <span class="muted">Одиниця товару</span>
+        </div>
+
+        <div class="kpi">
+          <span class="kpi-label">Заявки (Активні / Скасовані)</span>
+          <strong class="kpi-val">{{ sum.activeRequestCount }} / {{ sum.cancelledRequestCount }}</strong>
+          <span class="muted">Зарезервовано: {{ sum.reservedUnits }} од.</span>
+        </div>
+
+        <div class="kpi">
+          <span class="kpi-label">Сума активних заявок</span>
+          <strong class="kpi-val">{{ sum.activeAmountMinor | moneyMinor }}</strong>
+          <span class="muted">За зафіксованими цінами</span>
+        </div>
+      </div>
+    }
+
+    <app-section-panel
+      title="Предметний запит"
+      subtitle="Товари вибраної категорії в діапазоні цін із залишком не менше N одиниць товару; за зростанням ціни"
+    >
+      <form class="filters" (ngSubmit)="runVariantQuery()">
+        <label class="field">
+          <span>Категорія товару</span>
+          <select name="presetCategoryId" [(ngModel)]="presetCategoryId">
+            @for (cat of catalogState.categories(); track cat.id) {
+              <option [value]="cat.id">{{ cat.name }} ({{ cat.id }})</option>
+            }
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Мін. ціна (грн)</span>
+          <input type="text" name="presetMinPriceUah" [(ngModel)]="presetMinPriceUah" placeholder="50.00" />
+        </label>
+
+        <label class="field">
+          <span>Макс. ціна (грн)</span>
+          <input type="text" name="presetMaxPriceUah" [(ngModel)]="presetMaxPriceUah" placeholder="600.00" />
+        </label>
+
+        <label class="field">
+          <span>Залишок не менше N (од.)</span>
+          <input
+            type="number"
+            name="presetMinAvailable"
+            min="1"
+            max="10000"
+            [(ngModel)]="presetMinAvailable"
+          />
+        </label>
+
+        <div class="field-end">
+          <button type="submit" class="btn btn-primary">
+            Виконати запит (за зростанням ціни)
+          </button>
+        </div>
+      </form>
+    </app-section-panel>
+
+    <app-section-panel
+      title="Добірка обраних товарів"
+      subtitle="Обрані позиції з каталогу"
+      [badge]="shortlist.count() + ' тов.'"
+    >
+      <div panelActions class="row-actions">
+        @if (shortlist.count() > 0) {
+          <span class="muted">
+            Сума цін карток: <strong>{{ catalogState.shortlistedTotalMinor() | moneyMinor }}</strong>
+          </span>
+          <button type="button" class="btn btn-sm" (click)="shortlist.clear()">
+            Очистити добірку
+          </button>
+        }
+        <a routerLink="/catalog" class="btn btn-secondary btn-sm">До каталогу</a>
+      </div>
+
+      @if (shortlist.count() === 0) {
+        <app-status-state
+          kind="empty"
+          title="Добірка обраних товарів порожня"
+          message="Натисніть «В обране» на картці товару в каталозі, щоб зберегти позицію тут."
+        />
+      } @else {
+        @if (catalogState.missingShortlistIds().length > 0) {
+          <div class="alert alert-warn mb-sm" role="status">
+            <span>
+              Деякі збережені ID ({{ catalogState.missingShortlistIds().join(', ') }}) відсутні в
+              каталозі після скидання демо-даних.
+            </span>
+            <button type="button" class="btn btn-sm" (click)="removeMissingShortlistIds()">
+              Прибрати відсутні ID
+            </button>
+          </div>
+        }
+
+        @if (catalogState.shortlistedResources().length > 0) {
+          <div class="grid-cards">
+            @for (item of catalogState.shortlistedResources(); track item.id) {
+              <app-resource-card
+                [resource]="item"
+                [categoryName]="catalogState.getCategoryName(item.categoryId)"
+                [shortlisted]="shortlist.isShortlisted(item.id)"
+                [isEditor]="demoRole.isEditor()"
+                (toggleShortlist)="shortlist.toggle($event)"
+              />
+            }
+          </div>
+        }
+      }
+    </app-section-panel>
+
+    <app-section-panel
+      title="Останні заявки на один товар"
+      subtitle="Останні 5 операцій резервування (час у UTC)"
+    >
+      <div panelActions>
+        <a routerLink="/requests" class="btn btn-secondary btn-sm">Усі заявки</a>
+      </div>
+
+      @if (recentRequests().length === 0) {
+        <app-status-state
+          kind="empty"
+          title="Заявок ще немає"
+          message="Оформіть нову заявку зі сторінки каталогу або форми замовлення."
+        />
+      } @else {
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>ID заявки</th>
+                <th>Товар</th>
+                <th>Кількість</th>
+                <th>Сума</th>
+                <th>Код клієнта</th>
+                <th>Статус</th>
+                <th>Створено (UTC)</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (req of recentRequests(); track req.id) {
+                <tr>
+                  <td>
+                    <a [routerLink]="['/requests', req.id]"><code>{{ req.id }}</code></a>
+                  </td>
+                  <td>
+                    <a [routerLink]="['/resources', req.resourceId]">
+                      {{ getResourceTitle(req.resourceId) }}
+                    </a>
+                  </td>
+                  <td>{{ req.quantity }} од.</td>
+                  <td><strong>{{ req.totalMinor | moneyMinor }}</strong></td>
+                  <td><code>{{ req.customerCode }}</code></td>
+                  <td>
+                    @switch (req.status) {
+                      @case ('Active') {
+                        <span class="badge badge-active">Активна</span>
+                      }
+                      @case ('Cancelled') {
+                        <span class="badge badge-muted">Скасована</span>
+                      }
+                    }
+                  </td>
+                  <td>{{ formatUtc(req.createdAt) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </app-section-panel>
+  }
+</div>

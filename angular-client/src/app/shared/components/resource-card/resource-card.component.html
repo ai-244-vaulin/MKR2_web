@@ -1,0 +1,89 @@
+<article class="card" [class.card-archived]="!resource().isActive">
+  <div class="card-top">
+    <div class="row-actions">
+      <span class="badge badge-cat">{{ categoryName() }}</span>
+      @if (!resource().isActive) {
+        <span class="badge badge-muted">Архівований</span>
+      }
+    </div>
+    <button
+      type="button"
+      class="btn-fav"
+      [class.active]="shortlisted()"
+      [attr.aria-pressed]="shortlisted()"
+      (click)="onToggleShortlist()"
+    >
+      {{ shortlisted() ? 'В обраному' : 'В обране' }}
+    </button>
+  </div>
+
+  <h3 class="card-title">
+    <a [routerLink]="['/resources', resource().id]" (click)="selectResource.emit(resource())">
+      {{ resource().title }}
+    </a>
+  </h3>
+
+  <dl class="card-meta">
+    <div>
+      <dt>Артикул (SKU)</dt>
+      <dd><code>{{ resource().details.sku }}</code></dd>
+    </div>
+    <div>
+      <dt>Бренд</dt>
+      <dd>{{ resource().details.brand }}</dd>
+    </div>
+  </dl>
+
+  @if (resource().description) {
+    <p class="card-desc">{{ resource().description }}</p>
+  }
+
+  @if (resource().tags.length > 0) {
+    <ul class="tags" aria-label="Теги товару">
+      @for (tag of resource().tags; track tag) {
+        <li class="tag">{{ tag }}</li>
+      }
+    </ul>
+  }
+
+  <div class="card-price-row">
+    <strong class="price-text">{{ resource().priceMinor | moneyMinor }}</strong>
+    <span [appStockHighlight]="resource().available" [isActive]="resource().isActive">
+      @if (!resource().isActive) {
+        Архів ({{ resource().available }} од.)
+      } @else if (resource().available === 0) {
+        Немає в наявності (0 од.)
+      } @else if (resource().available <= 3) {
+        Малий залишок: {{ resource().available }} од.
+      } @else {
+        В наявності: {{ resource().available }} од.
+      }
+    </span>
+  </div>
+
+  <footer class="card-footer">
+    <a class="btn btn-secondary btn-sm" [routerLink]="['/resources', resource().id]">
+      Детальніше
+    </a>
+
+    @if (resource().isActive && resource().available > 0) {
+      <a
+        class="btn btn-primary btn-sm"
+        [routerLink]="['/requests/new']"
+        [queryParams]="{ resourceId: resource().id }"
+      >
+        Замовити
+      </a>
+    } @else {
+      <button type="button" class="btn btn-secondary btn-sm" disabled>
+        {{ !resource().isActive ? 'Архів' : 'Немає залишку' }}
+      </button>
+    }
+
+    @if (isEditor()) {
+      <a class="btn btn-sm" [routerLink]="['/admin/resources', resource().id, 'edit']">
+        Редагувати
+      </a>
+    }
+  </footer>
+</article>

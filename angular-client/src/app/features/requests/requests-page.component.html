@@ -1,0 +1,186 @@
+<div class="stack">
+  <div class="page-head">
+    <div>
+      <h1>Заявки на один товар</h1>
+      <p class="muted">
+        Перегляд заявок, перевірка зафіксованих цін одиниці та скасування активних резервувань.
+      </p>
+    </div>
+    <div class="row-actions">
+      <a routerLink="/requests/new" class="btn btn-primary">Нова заявка</a>
+    </div>
+  </div>
+
+  <app-section-panel title="Фільтри заявок" subtitle="Фільтрація за статусом, товаром та кодом клієнта">
+    <div panelActions>
+      <button type="button" class="btn btn-sm" (click)="resetFilters()">Скинути фільтри</button>
+    </div>
+
+    <form [formGroup]="filterForm" class="filters" novalidate>
+      <label class="field">
+        <span>Статус заявки</span>
+        <select formControlName="status">
+          <option value="">Усі статуси</option>
+          <option value="Active">Активні (Active)</option>
+          <option value="Cancelled">Скасовані (Cancelled)</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Товар (resourceId)</span>
+        <select formControlName="resourceId">
+          <option value="">Усі товари</option>
+          @for (res of catalogState.resources(); track res.id) {
+            <option [value]="res.id">{{ res.title }} ({{ res.id }})</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Код клієнта (customerCode)</span>
+        <input type="text" formControlName="customerCode" placeholder="DEMO-001" maxlength="40" />
+        @if (filterForm.controls.customerCode.errors?.['invalidCustomerCode']) {
+          <small class="error-text">2..40 символів [A-Za-z0-9_-].</small>
+        }
+      </label>
+
+      <label class="field">
+        <span>Сортування</span>
+        <select formControlName="sort">
+          <option value="createdDesc">Спочатку новіші</option>
+          <option value="createdAsc">Спочатку старіші</option>
+        </select>
+      </label>
+    </form>
+  </app-section-panel>
+
+  @if (actionBanner(); as msg) {
+    <div
+      class="alert"
+      [class.alert-ok]="msg.ok"
+      [class.alert-err]="!msg.ok"
+      role="status"
+    >
+      <span>{{ msg.text }}</span>
+      <button type="button" class="btn btn-sm" (click)="actionBanner.set(null)">Закрити</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <app-status-state
+      kind="loading"
+      title="Завантаження списку заявок..."
+      message="Отримуємо записи з локального API."
+    />
+  } @else if (error(); as err) {
+    <app-status-state
+      kind="error"
+      title="Помилка читання заявок"
+      [message]="err.message"
+      [code]="err.code"
+      retryLabel="Повторити запит"
+      (retry)="retry()"
+    />
+  } @else if (pageResult().items.length === 0) {
+    <app-status-state
+      kind="empty"
+      title="Заявок за вказаними критеріями не знайдено"
+      message="Змініть параметри фільтрації або оформіть нову заявку."
+      retryLabel="Скинути фільтри"
+      (retry)="resetFilters()"
+    />
+  } @else {
+    <div class="toolbar-line">
+      <span>
+        Усього знайдено заявок: <strong>{{ pageResult().total }}</strong> · Сторінка
+        <strong>{{ currentPage() }}</strong> із <strong>{{ totalPages() }}</strong>
+      </span>
+    </div>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>ID заявки</th>
+            <th>Товар</th>
+            <th>Кількість</th>
+            <th>Ціна одиниці</th>
+            <th>Підсумок</th>
+            <th>Клієнт</th>
+            <th>Статус</th>
+            <th>Створено (UTC)</th>
+            <th>Дії</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (req of pageResult().items; track req.id) {
+            <tr>
+              <td>
+                <a [routerLink]="['/requests', req.id]"><code>{{ req.id }}</code></a>
+              </td>
+              <td>
+                <a [routerLink]="['/resources', req.resourceId]">
+                  {{ getResourceTitle(req.resourceId) }}
+                </a>
+              </td>
+              <td>{{ req.quantity }} од.</td>
+              <td>{{ req.unitPriceMinor | moneyMinor }}</td>
+              <td><strong>{{ req.totalMinor | moneyMinor }}</strong></td>
+              <td><code>{{ req.customerCode }}</code></td>
+              <td>
+                @switch (req.status) {
+                  @case ('Active') {
+                    <span class="badge badge-active">Активна</span>
+                  }
+                  @case ('Cancelled') {
+                    <span class="badge badge-muted">Скасована</span>
+                  }
+                }
+              </td>
+              <td>{{ formatUtc(req.createdAt) }}</td>
+              <td>
+                <div class="row-actions">
+                  <a [routerLink]="['/requests', req.id]" class="btn btn-secondary btn-sm">
+                    Деталі
+                  </a>
+                  @if (req.status === 'Active') {
+                    <button
+                      type="button"
+                      class="btn btn-danger btn-sm"
+                      [disabled]="cancellingId() === req.id"
+                      (click)="onCancelRequest(req)"
+                    >
+                      {{ cancellingId() === req.id ? 'Скасування...' : 'Скасувати' }}
+                    </button>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (totalPages() > 1) {
+      <nav class="pager" aria-label="Пагінація заявок">
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          [disabled]="currentPage() <= 1"
+          (click)="goToPage(currentPage() - 1)"
+        >
+          Назад
+        </button>
+        <span>Сторінка {{ currentPage() }} / {{ totalPages() }}</span>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          [disabled]="currentPage() >= totalPages()"
+          (click)="goToPage(currentPage() + 1)"
+        >
+          Далі
+        </button>
+      </nav>
+    }
+  }
+</div>

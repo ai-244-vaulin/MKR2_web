@@ -1,0 +1,254 @@
+<div class="stack">
+  <div class="crumbs">
+    <a routerLink="/catalog">Назад до каталогу товарів</a>
+    @if (editResourceId(); as id) {
+      <a [routerLink]="['/resources', id]">До картки товару</a>
+    }
+  </div>
+
+  <div class="page-head">
+    <div>
+      <h1>{{ isEditMode() ? 'Редагування товару' : 'Створення нового товару' }}</h1>
+      <p class="muted">
+        Режим редактора каталогу (<code>X-Demo-Role: editor</code>). Ціни зберігаються на сервері в
+        цілих копійках (<code>priceMinor</code>).
+      </p>
+    </div>
+  </div>
+
+  @if (lookupsError(); as lErr) {
+    <app-status-state
+      kind="error"
+      title="Не вдалося завантажити довідник категорій"
+      [message]="lErr.message"
+      [code]="lErr.code"
+      retryLabel="Повторити завантаження довідників"
+      (retry)="reloadLookupsManually()"
+    />
+  } @else if (loadingResource()) {
+    <app-status-state
+      kind="loading"
+      title="Завантаження даних товару..."
+      message="Отримуємо актуальну версію запису з локального API."
+    />
+  } @else if (resourceLoadError(); as rErr) {
+    <app-status-state
+      kind="error"
+      title="Не вдалося завантажити товар для редагування"
+      [message]="rErr.message"
+      [code]="rErr.code"
+      retryLabel="Спробувати ще раз"
+      (retry)="loadEditableResource()"
+    />
+  } @else {
+    <app-section-panel
+      [title]="isEditMode() ? 'Поля товару (' + editResourceId() + ')' : 'Картка нового товару'"
+      [subtitle]="formSubtitle()"
+      badge="Редактор"
+    >
+      @if (versionConflict()) {
+        <div class="alert alert-warn mb-sm" role="alert">
+          <div>
+            <strong>Конфлікт версій (409 VERSION_CONFLICT):</strong> запис товару на сервері вже
+            змінився. Ваші правки у формі збережено.
+            <div class="row-actions mt-sm">
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                (click)="reconcileVersionKeepDraft()"
+              >
+                Оновити expectedVersion зі збереженням правок
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                (click)="overwriteFormWithServer()"
+              >
+                Завантажити серверну версію полів
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (submitError(); as sErr) {
+        <div class="alert alert-err mb-sm" role="alert">
+          <span><strong>Помилка збереження ({{ sErr.code }}):</strong> {{ sErr.message }}</span>
+        </div>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="onSubmit()" class="stack" novalidate>
+        <div class="form-row">
+          <label class="field">
+            <span>Назва товару (2..120 символів) *</span>
+            <input
+              type="text"
+              formControlName="title"
+              placeholder="Наприклад: Настільна лампа LED"
+              maxlength="120"
+            />
+            @if (form.controls.title.touched && form.controls.title.errors; as errs) {
+              <small class="error-text">
+                {{
+                  errs['serverError'] ??
+                    'Назва товару після очищення пробілів має містити від 2 до 120 символів.'
+                }}
+              </small>
+            }
+          </label>
+
+          <label class="field">
+            <span>Категорія товару *</span>
+            <select formControlName="categoryId">
+              <option value="">Оберіть категорію товару</option>
+              @for (cat of categories(); track cat.id) {
+                <option [value]="cat.id">{{ cat.name }} ({{ cat.id }})</option>
+              }
+            </select>
+            @if (form.controls.categoryId.touched && form.controls.categoryId.errors; as errs) {
+              <small class="error-text">
+                {{ errs['serverError'] ?? 'Оберіть існуючу категорію товару.' }}
+              </small>
+            }
+          </label>
+        </div>
+
+        <div class="form-row" formGroupName="details">
+          <label class="field">
+            <span>Артикул (SKU, 3..30 символів, унікальний) *</span>
+            <input type="text" formControlName="sku" placeholder="SKU-V02-101" maxlength="30" />
+            @if (
+              form.controls.details.controls.sku.touched &&
+                form.controls.details.controls.sku.errors;
+              as errs
+            ) {
+              <small class="error-text">
+                {{
+                  errs['serverError'] ??
+                    'Артикул (SKU) повинен мати від 3 до 30 символів після trim.'
+                }}
+              </small>
+            }
+          </label>
+
+          <label class="field">
+            <span>Бренд (1..60 символів) *</span>
+            <input type="text" formControlName="brand" placeholder="Демо Альфа" maxlength="60" />
+            @if (
+              form.controls.details.controls.brand.touched &&
+                form.controls.details.controls.brand.errors;
+              as errs
+            ) {
+              <small class="error-text">
+                {{ errs['serverError'] ?? 'Назва бренду має містити від 1 до 60 символів.' }}
+              </small>
+            }
+          </label>
+        </div>
+
+        <div class="form-row">
+          <label class="field">
+            <span>Ціна за 1 од. у гривнях (0.00 .. 1000000.00) *</span>
+            <input type="text" formControlName="priceUah" placeholder="125.50" inputmode="decimal" />
+            <small class="hint-text">
+              Нульова ціна дозволена. Конвертується у цілі копійки <code>priceMinor</code>.
+            </small>
+            @if (form.controls.priceUah.touched && form.controls.priceUah.errors; as errs) {
+              <small class="error-text">
+                {{
+                  errs['serverError'] ??
+                    'Введіть коректну суму в гривнях (від 0 до 1 000 000.00, до 2 знаків).'
+                }}
+              </small>
+            }
+          </label>
+
+          <label class="field">
+            <span>Вільний залишок на складі (одиниця товару, 0..10000) *</span>
+            <input type="number" formControlName="available" min="0" max="10000" step="1" />
+            @if (form.controls.available.touched && form.controls.available.errors; as errs) {
+              <small class="error-text">
+                {{ errs['serverError'] ?? 'Вільний залишок має бути цілим числом від 0 до 10000.' }}
+              </small>
+            }
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Опис товару (до 2000 символів)</span>
+          <textarea
+            rows="3"
+            formControlName="description"
+            placeholder="Короткий опис характеристик товару..."
+            maxlength="2000"
+          ></textarea>
+          @if (form.controls.description.touched && form.controls.description.errors; as errs) {
+            <small class="error-text">
+              {{ errs['serverError'] ?? 'Опис не може перевищувати 2000 символів.' }}
+            </small>
+          }
+        </label>
+
+        <fieldset class="tags-box" formArrayName="tags">
+          <legend>Теги товару (0..5 унікальних тегів, 1..24 символи кожен)</legend>
+
+          <div class="row-between">
+            <span class="muted">Порожній список дозволений. Додано: {{ tagsArray.length }} / 5.</span>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              [disabled]="tagsArray.length >= 5"
+              (click)="addTag()"
+            >
+              Додати тег
+            </button>
+          </div>
+
+          @if (tagsArray.controls.length > 0) {
+            <div class="stack-sm">
+              @for (tagCtrl of tagsArray.controls; track $index; let i = $index) {
+                <div class="tag-row">
+                  <input
+                    type="text"
+                    [formControlName]="i"
+                    [attr.aria-label]="'Тег ' + (i + 1)"
+                    placeholder="Наприклад: новинка"
+                    maxlength="24"
+                  />
+                  <button type="button" class="btn btn-sm" (click)="removeTag(i)">Видалити</button>
+                  @if (tagCtrl.touched && tagCtrl.errors; as tErrs) {
+                    <small class="error-text tag-row-err">
+                      {{ tErrs['serverError'] ?? 'Тег має містити від 1 до 24 символів.' }}
+                    </small>
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          @if (tagsArray.errors?.['tagsDuplicate']) {
+            <small class="error-text">Теги не повинні повторюватися без урахування регістру.</small>
+          }
+          @if (tagsArray.errors?.['tagsMaxCount']) {
+            <small class="error-text">Дозволено не більше 5 тегів на один товар.</small>
+          }
+          @if (tagsArray.errors?.['serverError']; as srvTagErr) {
+            <small class="error-text">{{ srvTagErr }}</small>
+          }
+        </fieldset>
+
+        <label class="checkbox-line">
+          <input type="checkbox" formControlName="isActive" />
+          <span>Товар активний у продажу (зняття прапорця архівує запис за відсутності активних заявок)</span>
+        </label>
+
+        <div class="row-actions">
+          <button type="submit" class="btn btn-primary" [disabled]="saving()">
+            {{ submitButtonLabel() }}
+          </button>
+          <a [routerLink]="cancelLink()" class="btn">Скасувати</a>
+        </div>
+      </form>
+    </app-section-panel>
+  }
+</div>

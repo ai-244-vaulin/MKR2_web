@@ -1,0 +1,16 @@
+# Dependencies and build artifacts (never include in submission ZIP)
+node_modules/
+dist/
+.angular/
+coverage/
+*.tsbuildinfo
+
+# Local secrets / overrides
+.env
+.env.local
+.env.*.local
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db

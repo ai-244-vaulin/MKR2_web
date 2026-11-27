@@ -1,0 +1,222 @@
+<div class="stack">
+  <div class="page-head">
+    <div>
+      <h1>Каталог товарів</h1>
+      <p class="muted">
+        Пошук за категорією товару, діапазоном цін, залишком одиниць товару, брендом або артикулом (SKU).
+      </p>
+    </div>
+    <div class="row-actions">
+      <button type="button" class="btn btn-secondary" (click)="applyVariantPreset()">
+        Предметний запит (за зростанням ціни)
+      </button>
+      @if (demoRole.isEditor()) {
+        <a routerLink="/admin/resources/new" class="btn btn-primary">Додати товар</a>
+      }
+    </div>
+  </div>
+
+  <app-section-panel
+    title="Фільтри каталогу"
+    subtitle="Параметри фільтрації синхронізуються з адресним рядком браузера"
+  >
+    <div panelActions>
+      <button type="button" class="btn btn-sm" (click)="resetFilters()">Скинути фільтри</button>
+    </div>
+
+    <form [formGroup]="filterForm" class="filters" novalidate>
+      <label class="field field-wide">
+        <span>Пошук у назві та описі (q)</span>
+        <input
+          type="search"
+          formControlName="q"
+          placeholder="Назва або ключове слово..."
+          maxlength="120"
+        />
+      </label>
+
+      <label class="field">
+        <span>Категорія товару</span>
+        <select formControlName="categoryId">
+          <option value="">Усі категорії</option>
+          @for (cat of catalogState.categories(); track cat.id) {
+            <option [value]="cat.id">{{ cat.name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Мін. ціна (грн)</span>
+        <input type="text" formControlName="minPriceUah" placeholder="0.00" inputmode="decimal" />
+        @if (filterForm.controls.minPriceUah.errors?.['invalidPriceUah']) {
+          <small class="error-text">Сума від 0 до 1 000 000.00 грн (до 2 знаків).</small>
+        }
+      </label>
+
+      <label class="field">
+        <span>Макс. ціна (грн)</span>
+        <input type="text" formControlName="maxPriceUah" placeholder="1000.00" inputmode="decimal" />
+        @if (filterForm.controls.maxPriceUah.errors?.['invalidPriceUah']) {
+          <small class="error-text">Сума від 0 до 1 000 000.00 грн (до 2 знаків).</small>
+        }
+      </label>
+
+      <label class="field">
+        <span>Мін. залишок (од.)</span>
+        <input type="number" formControlName="minAvailable" min="0" max="10000" placeholder="0" />
+        @if (filterForm.controls.minAvailable.errors?.['integerRange']) {
+          <small class="error-text">Ціле число від 0 до 10000.</small>
+        }
+      </label>
+
+      <label class="field">
+        <span>Поле деталей (field)</span>
+        <select formControlName="detailField">
+          <option value="">Не вибрано</option>
+          <option value="brand">Бренд (brand)</option>
+          <option value="sku">Артикул (sku)</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Значення поля (value)</span>
+        <input
+          type="text"
+          formControlName="detailValue"
+          placeholder="Напр. Альфа або SKU-V02"
+          maxlength="120"
+        />
+      </label>
+
+      <label class="field">
+        <span>Сортування</span>
+        <select formControlName="sort">
+          <option value="title">За назвою</option>
+          <option value="priceAsc">За зростанням ціни</option>
+          <option value="priceDesc">За спаданням ціни</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>На сторінці</span>
+        <select formControlName="pageSize">
+          <option [ngValue]="6">6 товарів</option>
+          <option [ngValue]="8">8 товарів</option>
+          <option [ngValue]="12">12 товарів</option>
+          <option [ngValue]="24">24 товари</option>
+        </select>
+      </label>
+
+      <label class="checkbox-line">
+        <input type="checkbox" formControlName="includeInactive" />
+        <span>Показувати архівовані товари</span>
+      </label>
+    </form>
+
+    @if (filterForm.errors?.['priceRangeInvalid']) {
+      <p class="alert alert-err mt-sm" role="alert">
+        Мінімальна ціна не може бути більшою за максимальну.
+      </p>
+    }
+    @if (filterForm.errors?.['detailPairIncomplete']) {
+      <p class="alert alert-err mt-sm" role="alert">
+        Параметри <code>field</code> та <code>value</code> передаються разом: оберіть поле і введіть
+        значення, або очистіть обидва поля.
+      </p>
+    }
+
+    <details class="diag-box">
+      <summary>Перевірка затримки та помилки 500</summary>
+      <div class="diag-controls">
+        <label class="field">
+          <span>Затримка GET (delayMs)</span>
+          <select [value]="diagDelayMs()" (change)="onChangeDiagDelay($event)">
+            <option value="0">0 мс</option>
+            <option value="500">500 мс</option>
+            <option value="1500">1500 мс</option>
+            <option value="2500">2500 мс</option>
+          </select>
+        </label>
+
+        <label class="checkbox-line">
+          <input
+            type="checkbox"
+            [checked]="diagFail500()"
+            (change)="onToggleDiagFail($event)"
+          />
+          <span>Імітувати помилку <code>fail=500</code></span>
+        </label>
+
+        <button type="button" class="btn btn-secondary btn-sm" (click)="retrySearch()">
+          Повторити запит
+        </button>
+      </div>
+    </details>
+  </app-section-panel>
+
+  @if (loading()) {
+    <app-status-state
+      kind="loading"
+      title="Завантаження каталогу..."
+      message="Виконується запит до локального API."
+    />
+  } @else if (error(); as err) {
+    <app-status-state
+      kind="error"
+      title="Помилка завантаження каталогу"
+      [message]="err.message"
+      [code]="err.code"
+      retryLabel="Повторити запит"
+      (retry)="retrySearch()"
+    />
+  } @else if (pageResult().items.length === 0) {
+    <app-status-state
+      kind="empty"
+      title="Товарів за вибраними фільтрами не знайдено"
+      message="Змініть параметри пошуку або скиньте фільтри."
+      retryLabel="Скинути фільтри"
+      (retry)="resetFilters()"
+    />
+  } @else {
+    <div class="toolbar-line">
+      <span>
+        Знайдено товарів: <strong>{{ pageResult().total }}</strong> · Сторінка
+        <strong>{{ currentPage() }}</strong> із <strong>{{ totalPages() }}</strong>
+      </span>
+    </div>
+
+    <div class="grid-cards">
+      @for (item of pageResult().items; track item.id) {
+        <app-resource-card
+          [resource]="item"
+          [categoryName]="catalogState.getCategoryName(item.categoryId)"
+          [shortlisted]="shortlist.isShortlisted(item.id)"
+          [isEditor]="demoRole.isEditor()"
+          (toggleShortlist)="shortlist.toggle($event)"
+        />
+      }
+    </div>
+
+    @if (totalPages() > 1) {
+      <nav class="pager" aria-label="Пагінація каталогу">
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          [disabled]="currentPage() <= 1"
+          (click)="goToPage(currentPage() - 1)"
+        >
+          Назад
+        </button>
+        <span>Сторінка {{ currentPage() }} / {{ totalPages() }}</span>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          [disabled]="currentPage() >= totalPages()"
+          (click)="goToPage(currentPage() + 1)"
+        >
+          Далі
+        </button>
+      </nav>
+    }
+  }
+</div>

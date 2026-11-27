@@ -1,0 +1,169 @@
+<div class="stack">
+  <div class="crumbs">
+    <a routerLink="/catalog">Назад до каталогу товарів</a>
+    <a routerLink="/requests">Список заявок</a>
+  </div>
+
+  <div class="page-head">
+    <div>
+      <h1>Нова заявка на один товар</h1>
+      <p class="muted">
+        Оберіть товар, кількість одиниць товару та вкажіть навчальний код замовника. Ціна одиниці
+        фіксується при створенні заявки.
+      </p>
+    </div>
+  </div>
+
+  @if (loadingCatalog()) {
+    <app-status-state
+      kind="loading"
+      title="Завантаження списку товарів..."
+      message="Готуємо форму оформлення заявки."
+    />
+  } @else if (loadError(); as err) {
+    <app-status-state
+      kind="error"
+      title="Не вдалося завантажити товари"
+      [message]="err.message"
+      [code]="err.code"
+      retryLabel="Повторити"
+      (retry)="loadInitialData()"
+    />
+  } @else {
+    <div class="two-col">
+      <app-section-panel title="Параметри заявки" subtitle="Оформлення резервування одного товару">
+        <form [formGroup]="bookingForm" (ngSubmit)="onSubmit()" class="stack" novalidate>
+          <label class="field">
+            <span>Товар *</span>
+            <select formControlName="resourceId">
+              <option value="">Оберіть товар зі списку</option>
+              @for (res of allResources(); track res.id) {
+                <option [value]="res.id">
+                  {{ res.title }} [{{ res.details.sku }}] — {{ res.priceMinor | moneyMinor }} (залишок:
+                  {{ res.available }} од.{{ !res.isActive ? ', архів' : '' }})
+                </option>
+              }
+            </select>
+            @if (
+              bookingForm.controls.resourceId.touched && bookingForm.controls.resourceId.errors
+            ) {
+              <small class="error-text">
+                {{
+                  bookingForm.controls.resourceId.errors['serverError'] ??
+                    'Оберіть існуючий товар із каталогу.'
+                }}
+              </small>
+            }
+          </label>
+
+          <label class="field">
+            <span>Кількість (одиниця товару, 1..10000) *</span>
+            <input type="number" formControlName="quantity" min="1" max="10000" step="1" />
+            @if (bookingForm.controls.quantity.touched && bookingForm.controls.quantity.errors) {
+              <small class="error-text">
+                {{
+                  bookingForm.controls.quantity.errors['serverError'] ??
+                    'Вкажіть цілу кількість від 1 до 10000 одиниць товару.'
+                }}
+              </small>
+            }
+            @if (availabilityWarning(); as warn) {
+              <small class="warn-text">{{ warn }}</small>
+            }
+          </label>
+
+          <label class="field">
+            <span>Навчальний код замовника (customerCode) *</span>
+            <input
+              type="text"
+              formControlName="customerCode"
+              placeholder="DEMO-001"
+              maxlength="40"
+              autocomplete="off"
+            />
+            <small class="hint-text">
+              Дозволено 2..40 символів (<code>A-Z</code>, <code>a-z</code>, <code>0-9</code>,
+              <code>-</code>, <code>_</code>). Не вводьте реальні персональні дані.
+            </small>
+            @if (
+              bookingForm.controls.customerCode.touched && bookingForm.controls.customerCode.errors
+            ) {
+              <small class="error-text">
+                {{
+                  bookingForm.controls.customerCode.errors['serverError'] ??
+                    'Використайте вигаданий код довжиною 2..40 символів, наприклад DEMO-001.'
+                }}
+              </small>
+            }
+          </label>
+
+          @if (submitError(); as sErr) {
+            <div class="alert alert-err" role="alert">
+              <div>
+                <strong>Помилка створення заявки ({{ sErr.code }}):</strong> {{ sErr.message }}
+                @if (sErr.isNetworkError || sErr.status >= 500) {
+                  <p class="mt-sm">
+                    При повторному натисканні буде використано той самий
+                    <code>Idempotency-Key</code>, щоб уникнути дублювання заявки.
+                  </p>
+                }
+              </div>
+            </div>
+          }
+
+          <div class="row-actions">
+            <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+              {{ submitting() ? 'Відправлення...' : 'Підтвердити та створити заявку' }}
+            </button>
+            <a routerLink="/catalog" class="btn">Скасувати</a>
+          </div>
+        </form>
+      </app-section-panel>
+
+      <app-section-panel title="Попередній перегляд" subtitle="Розрахунок вартості перед відправленням">
+        @if (selectedResource(); as item) {
+          <div class="side-box">
+            <div class="row-between">
+              <strong>{{ item.title }}</strong>
+              <span class="badge badge-cat">{{ catalogState.getCategoryName(item.categoryId) }}</span>
+            </div>
+
+            <dl class="summary-lines mt-sm">
+              <div>
+                <dt>Артикул / Бренд</dt>
+                <dd><code>{{ item.details.sku }}</code> · {{ item.details.brand }}</dd>
+              </div>
+              <div>
+                <dt>Вільний залишок</dt>
+                <dd>
+                  <span [appStockHighlight]="item.available" [isActive]="item.isActive">
+                    {{ item.available }} од.
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt>Ціна за 1 одиницю товару</dt>
+                <dd>{{ item.priceMinor | moneyMinor }}</dd>
+              </div>
+              <div>
+                <dt>Кількість</dt>
+                <dd>{{ validQuantity() }} од.</dd>
+              </div>
+              <div class="summary-total">
+                <dt>Підсумкова сума</dt>
+                <dd>{{ previewTotalMinor() | moneyMinor }}</dd>
+              </div>
+            </dl>
+          </div>
+        } @else {
+          <p class="muted">Оберіть товар у формі ліворуч для розрахунку вартості.</p>
+        }
+
+        <div class="mt-sm">
+          <span class="hint-text">Поточний Idempotency-Key:</span>
+          <div><code>{{ idempotencyKey() }}</code></div>
+        </div>
+      </app-section-panel>
+    </div>
+  }
+</div>

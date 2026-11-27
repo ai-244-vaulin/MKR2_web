@@ -1,0 +1,114 @@
+<a class="skip-link" href="#main-content">Перейти до основного вмісту</a>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a routerLink="/" class="brand">
+      <strong>Онлайн магазин (Варіант 02)</strong>
+      <span>Категорія товару · Товар · Заявка на один товар</span>
+    </a>
+
+    <nav class="nav" aria-label="Основна навігація">
+      <a
+        routerLink="/"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+      >
+        Огляд
+      </a>
+      <a routerLink="/catalog" routerLinkActive="active">
+        Каталог товарів
+        <span class="nav-count">{{ shortlist.count() }}</span>
+      </a>
+      <a
+        routerLink="/requests"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+      >
+        Заявки
+      </a>
+      <a routerLink="/requests/new" routerLinkActive="active">Нова заявка</a>
+      <a routerLink="/admin/resources/new" routerLinkActive="active">Новий товар</a>
+    </nav>
+
+    <div class="role-bar" aria-label="Демонстраційна роль">
+      <div class="role-switch" role="group" aria-label="Вибір ролі">
+        <button
+          type="button"
+          class="role-btn"
+          [class.active]="!demoRole.isEditor()"
+          [attr.aria-pressed]="!demoRole.isEditor()"
+          (click)="demoRole.setRole('viewer')"
+        >
+          Переглядач
+        </button>
+        <button
+          type="button"
+          class="role-btn"
+          [class.active]="demoRole.isEditor()"
+          [attr.aria-pressed]="demoRole.isEditor()"
+          (click)="demoRole.setRole('editor')"
+        >
+          Редактор (X-Demo-Role: editor)
+        </button>
+      </div>
+
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm"
+        [disabled]="resetting()"
+        (click)="onResetDemo()"
+      >
+        {{ resetting() ? 'Скидання...' : 'Скинути демо-дані' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="role-note">
+    <div class="role-note-inner">
+      Навчальний режим: заголовок <code>X-Demo-Role: editor</code> лише демонструє клієнтський guard
+      та відповідь 403 і не є справжньою авторизацією. Не вводьте реальні персональні дані
+      (використовуйте коди на зразок <code>DEMO-001</code>).
+    </div>
+  </div>
+</header>
+
+@if (demoRole.accessNotice(); as notice) {
+  <div class="container-narrow">
+    <div class="alert alert-warn" role="alert">
+      <span>{{ notice }}</span>
+      <div class="row-actions">
+        <button type="button" class="btn btn-primary btn-sm" (click)="demoRole.setRole('editor')">
+          Увімкнути Редактора
+        </button>
+        <button type="button" class="btn btn-sm" (click)="demoRole.clearAccessNotice()">
+          Закрити
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (resetMessage(); as feedback) {
+  <div class="container-narrow">
+    <div
+      class="alert"
+      [class.alert-ok]="feedback.ok"
+      [class.alert-err]="!feedback.ok"
+      role="status"
+    >
+      <span>{{ feedback.text }}</span>
+      <button type="button" class="btn btn-sm" (click)="resetMessage.set(null)">Закрити</button>
+    </div>
+  </div>
+}
+
+<main id="main-content" class="container">
+  <router-outlet />
+</main>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <span>Онлайн магазин (Варіант 02) · Одиниця обліку: одиниця товару</span>
+    <span>Ціни передаються в копійках (<code>priceMinor</code>), час заявок — у UTC</span>
+  </div>
+</footer>

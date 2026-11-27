@@ -1,0 +1,41 @@
+<div
+  class="state-box"
+  [class.state-err]="kind() === 'error'"
+  [attr.role]="kind() === 'error' ? 'alert' : 'status'"
+  aria-live="polite"
+>
+  <div class="state-head">
+    @switch (kind()) {
+      @case ('loading') {
+        <span class="badge">Завантаження</span>
+      }
+      @case ('empty') {
+        <span class="badge">Порожньо</span>
+      }
+      @case ('error') {
+        <span class="badge badge-err">Помилка</span>
+      }
+      @default {
+        <span class="badge">Інфо</span>
+      }
+    }
+    <h3>{{ title() }}</h3>
+    @if (code()) {
+      <code>{{ code() }}</code>
+    }
+  </div>
+
+  @if (message()) {
+    <p class="state-msg">{{ message() }}</p>
+  }
+
+  <ng-content />
+
+  @if (retryLabel()) {
+    <div class="mt-sm">
+      <button type="button" class="btn btn-secondary btn-sm" (click)="retry.emit()">
+        {{ retryLabel() }}
+      </button>
+    </div>
+  }
+</div>
